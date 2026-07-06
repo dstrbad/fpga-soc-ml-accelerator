@@ -1,0 +1,1 @@
+source "$BR2_EXTERNAL_ULX3S_LITEX_PATH/package/ml-demo/Config.in"

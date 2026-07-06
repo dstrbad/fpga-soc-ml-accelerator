@@ -1,0 +1,56 @@
+# Target options
+BR2_riscv=y
+BR2_RISCV_32=y
+
+# Instruction Set Extensions (RV32IMA, no C, no FPU)
+BR2_riscv_custom=y
+BR2_RISCV_ISA_RVM=y
+BR2_RISCV_ISA_RVA=y
+BR2_RISCV_ABI_ILP32=y
+
+# C library — musl (supported for riscv32 since Buildroot 2024.05 / musl 1.2.5)
+BR2_TOOLCHAIN_BUILDROOT_MUSL=y
+
+# Patches
+BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_ULX3S_LITEX_PATH)/patches"
+
+# GCC
+BR2_GCC_VERSION_13_X=y
+
+# BusyBox — disable hwclock (RISC-V has no SYS_settimeofday syscall)
+BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_ULX3S_LITEX_PATH)/board/ulx3s/busybox.fragment"
+
+# ML Demo package
+BR2_PACKAGE_ML_DEMO=y
+
+# System
+BR2_TARGET_GENERIC_GETTY=y
+BR2_TARGET_GENERIC_GETTY_PORT="console"
+
+# Filesystem
+BR2_TARGET_ROOTFS_CPIO=y
+
+# Image
+BR2_ROOTFS_POST_IMAGE_SCRIPT="$(BR2_EXTERNAL_ULX3S_LITEX_PATH)/board/ulx3s/post-image.sh"
+
+# Kernel header version
+BR2_PACKAGE_HOST_LINUX_HEADERS_CUSTOM_6_9=y
+
+# Kernel (mainline + patches set)
+BR2_LINUX_KERNEL=y
+BR2_LINUX_KERNEL_CUSTOM_VERSION=y
+BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE="6.9"
+BR2_LINUX_KERNEL_USE_CUSTOM_CONFIG=y
+BR2_LINUX_KERNEL_CUSTOM_CONFIG_FILE="$(BR2_EXTERNAL_ULX3S_LITEX_PATH)/board/ulx3s/linux.config"
+BR2_LINUX_KERNEL_IMAGE=y
+
+# Bootloader (opensbi)
+BR2_TARGET_OPENSBI=y
+BR2_TARGET_OPENSBI_CUSTOM_GIT=y
+BR2_TARGET_OPENSBI_CUSTOM_REPO_URL="https://github.com/litex-hub/opensbi.git"
+BR2_TARGET_OPENSBI_CUSTOM_REPO_VERSION="1.3.1-linux-on-litex-vexriscv"
+BR2_TARGET_OPENSBI_PLAT="litex/vexriscv"
+BR2_TARGET_OPENSBI_INSTALL_DYNAMIC_IMG=n
+
+# Rootfs customisation
+BR2_ROOTFS_OVERLAY="$(BR2_EXTERNAL_ULX3S_LITEX_PATH)/board/ulx3s/rootfs_overlay"

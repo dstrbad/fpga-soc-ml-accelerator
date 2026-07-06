@@ -1,0 +1,8 @@
+config BR2_PACKAGE_ML_DEMO
+	bool "ml-demo"
+	help
+	  On-target demo programs for the two ML accelerators of this LiteX
+	  SoC, all using direct /dev/mem hardware access (no kernel driver):
+	  iris_demo and neural_network_demo (CSR 2x2 accelerator),
+	  matmul_bench, digits_demo and tiled_gemm_bench (coherent-DMA GEMM
+	  accelerator), plus timing_benchmark. See src/README.md.
