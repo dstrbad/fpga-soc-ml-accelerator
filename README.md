@@ -1,4 +1,4 @@
-# Linux on FPGA with Neural Network Hardware Accelerators
+# Linux on FPGA with Neural Network Hardware Accelerator(s)
 
 This project builds a complete computer inside an FPGA chip, boots Linux on it,
 and runs neural networks whose matrix multiplications execute in custom FPGA
