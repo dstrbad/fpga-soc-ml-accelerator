@@ -74,7 +74,7 @@ litex-setup:
 .PHONY: setup
 setup:
 	@echo "==> Setting up environment..."
-	source $(PROJECT_DIR)/setup.sh
+	@source $(PROJECT_DIR)/setup.sh && echo "==> Environment check passed."
 	@echo "==> Checking for buildroot source..."
 	$(MAKE) buildroot-src
 

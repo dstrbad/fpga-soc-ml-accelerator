@@ -8,49 +8,13 @@
 #include <sys/mman.h>
 
 #include "digits_weights.h"
+#include "accel.h"
 
-#define CSR_REGION_BASE  0xf0000000UL
-#define CSR_REGION_SIZE  0x10000
-#ifndef DMA_MATMUL_BASE
-#define DMA_MATMUL_BASE  0xf0000800UL
-#endif
-#define REG_A 0x00
-#define REG_B 0x04
-#define REG_C 0x08
-#define REG_M 0x0c
-#define REG_K 0x10
-#define REG_N 0x14
-#define REG_START 0x18
-#define REG_STATUS 0x1c
-
-#define SCRATCH_BASE 0x41F00000UL
-#define SCRATCH_SIZE 0x10000
 #define OFF_X   0x00000
 #define OFF_W1  0x04000
 #define OFF_C1  0x08000
 #define OFF_W2  0x0C000
 #define OFF_C2  0x0D000
-
-static volatile uint32_t *csr;
-
-static inline void     mm_wr(uint32_t o, uint32_t v) { csr[(DMA_MATMUL_BASE - CSR_REGION_BASE + o)/4] = v; }
-static inline uint32_t mm_rd(uint32_t o)             { return csr[(DMA_MATMUL_BASE - CSR_REGION_BASE + o)/4]; }
-
-static uint64_t now_ns(void)
-{
-    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (uint64_t)ts.tv_sec * 1000000000ULL + ts.tv_nsec;
-}
-
-static int gemm_fpga(uint64_t a, uint64_t b, uint64_t c, int M, int K, int N)
-{
-    mm_wr(REG_A, (uint32_t)a); mm_wr(REG_B, (uint32_t)b); mm_wr(REG_C, (uint32_t)c);
-    mm_wr(REG_M, M); mm_wr(REG_K, K); mm_wr(REG_N, N);
-    mm_wr(REG_START, 1);
-    for (long s = 0; s < 200000000; s++)
-        if (mm_rd(REG_STATUS) & 0x2) return 0;
-    return -1;
-}
 
 static void finish_layer(int32_t *out, const int32_t *accel, const uint32_t *act,
                          int M, int K, int N, int zw, const int32_t *bias, int relu_shift)
@@ -94,25 +58,23 @@ static void infer_cpu(const uint32_t *X, int32_t *pred)
 
 int main(void)
 {
-    int fd = open("/dev/mem", O_RDWR | O_SYNC);
-    if (fd < 0) { perror("open /dev/mem"); return 1; }
-    csr = mmap(NULL, CSR_REGION_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, CSR_REGION_BASE);
-    if (csr == MAP_FAILED) { perror("mmap csr"); return 1; }
-    void *scr = mmap(NULL, SCRATCH_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, SCRATCH_BASE);
-    if (scr == MAP_FAILED) { perror("mmap scratch"); return 1; }
+    if (accel_open() != 0) { perror("accel_open"); return 1; }
+    void *scr = accel_map_scratch();
+    if (!scr) { perror("mmap scratch"); return 1; }
 
     printf("=== MNIST-style digit classification (8x8) on FPGA ===\n");
     printf("Model: %d -> %d (ReLU) -> %d MLP, batch of %d, accelerator @ 0x%08lx\n",
            D_NIN, D_NHID, D_NOUT, D_BATCH, (unsigned long)DMA_MATMUL_BASE);
-    printf("DMA scratch (reserved): 0x%08lx\n\n", (unsigned long)SCRATCH_BASE);
+    printf("DMA scratch (reserved): 0x%08lx\n\n", (unsigned long)ACCEL_SCRATCH_BASE);
 
     uint32_t *X  = (uint32_t *)((char *)scr + OFF_X);
     uint32_t *W1 = (uint32_t *)((char *)scr + OFF_W1);
     int32_t  *C1 = (int32_t  *)((char *)scr + OFF_C1);
     uint32_t *W2 = (uint32_t *)((char *)scr + OFF_W2);
     int32_t  *C2 = (int32_t  *)((char *)scr + OFF_C2);
-    uint64_t pX = SCRATCH_BASE+OFF_X, pW1 = SCRATCH_BASE+OFF_W1, pC1 = SCRATCH_BASE+OFF_C1;
-    uint64_t pW2 = SCRATCH_BASE+OFF_W2, pC2 = SCRATCH_BASE+OFF_C2;
+    uint64_t pX = ACCEL_SCRATCH_BASE+OFF_X, pW1 = ACCEL_SCRATCH_BASE+OFF_W1;
+    uint64_t pC1 = ACCEL_SCRATCH_BASE+OFF_C1;
+    uint64_t pW2 = ACCEL_SCRATCH_BASE+OFF_W2, pC2 = ACCEL_SCRATCH_BASE+OFF_C2;
 
     memcpy(X,  d_xb,  D_BATCH * D_NIN  * sizeof(uint32_t));
     memcpy(W1, d_w1u, D_NIN   * D_NHID * sizeof(uint32_t));
@@ -121,10 +83,10 @@ int main(void)
     static int32_t pred_fpga[D_BATCH], pred_cpu[D_BATCH], z2[D_BATCH * D_NOUT];
 
     uint64_t t0 = now_ns();
-    if (gemm_fpga(pX, pW1, pC1, D_BATCH, D_NIN, D_NHID)) { fprintf(stderr,"L1 timeout\n"); return 2; }
+    if (accel_gemm(pX, pW1, pC1, D_BATCH, D_NIN, D_NHID)) { fprintf(stderr,"L1 timeout\n"); return 2; }
 
     finish_layer((int32_t *)C1, C1, X, D_BATCH, D_NIN, D_NHID, D_ZW1, d_b1, D_SHIFT1);
-    if (gemm_fpga(pC1, pW2, pC2, D_BATCH, D_NHID, D_NOUT)) { fprintf(stderr,"L2 timeout\n"); return 2; }
+    if (accel_gemm(pC1, pW2, pC2, D_BATCH, D_NHID, D_NOUT)) { fprintf(stderr,"L2 timeout\n"); return 2; }
     finish_layer(z2, C2, (uint32_t *)C1, D_BATCH, D_NHID, D_NOUT, D_ZW2, d_b2, -1);
     for (int i = 0; i < D_BATCH; i++) pred_fpga[i] = argmax(&z2[i * D_NOUT], D_NOUT);
     uint64_t t1 = now_ns();

@@ -2,19 +2,18 @@
 #define TILED_GEMM_H
 
 #include <stdint.h>
+#include "accel_regs.h"
 
-#define GEMM_TILE 64
+#define GEMM_TILE ACCEL_MAX_DIM
 
 typedef struct {
-    int32_t           *a_scratch;
-    int32_t           *b_scratch;
-    int32_t           *c_scratch;
+    int32_t  *a_scratch;
+    int32_t  *b_scratch;
+    int32_t  *c_scratch;
 
-    uint64_t           a_phys;
-    uint64_t           b_phys;
-    uint64_t           c_phys;
-    volatile uint32_t *csr;
-    uint64_t           mm_base;
+    uint64_t  a_phys;
+    uint64_t  b_phys;
+    uint64_t  c_phys;
 } gemm_ctx_t;
 
 int tiled_gemm(gemm_ctx_t *ctx,

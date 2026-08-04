@@ -2,42 +2,11 @@
 #include <string.h>
 
 #ifdef USE_FPGA
-#include <stdint.h>
-
-#define CSR_REGION_BASE 0xf0000000UL
-#define REG_A 0x00
-#define REG_B 0x04
-#define REG_C 0x08
-#define REG_M 0x0c
-#define REG_K 0x10
-#define REG_N 0x14
-#define REG_START  0x18
-#define REG_STATUS 0x1c
-
-static inline void mm_wr(gemm_ctx_t *c, uint32_t off, uint32_t v)
-{
-    c->csr[(c->mm_base - CSR_REGION_BASE + off) / 4] = v;
-}
-static inline uint32_t mm_rd(gemm_ctx_t *c, uint32_t off)
-{
-    return c->csr[(c->mm_base - CSR_REGION_BASE + off) / 4];
-}
+#include "accel.h"
 
 static int kernel(gemm_ctx_t *ctx, int m, int k, int n)
 {
-    mm_wr(ctx, REG_A, (uint32_t)ctx->a_phys);
-    mm_wr(ctx, REG_B, (uint32_t)ctx->b_phys);
-    mm_wr(ctx, REG_C, (uint32_t)ctx->c_phys);
-    mm_wr(ctx, REG_M, (uint32_t)m);
-    mm_wr(ctx, REG_K, (uint32_t)k);
-    mm_wr(ctx, REG_N, (uint32_t)n);
-
-    __asm__ volatile("" ::: "memory");
-    mm_wr(ctx, REG_START, 1);
-    for (long s = 0; s < 200000000L; s++)
-        if (mm_rd(ctx, REG_STATUS) & 0x2)
-            return 0;
-    return -1;
+    return accel_gemm(ctx->a_phys, ctx->b_phys, ctx->c_phys, m, k, n);
 }
 
 #else

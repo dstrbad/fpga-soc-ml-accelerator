@@ -13,11 +13,11 @@ define ML_DEMO_BUILD_CMDS
 	$(TARGET_CC) $(TARGET_CFLAGS) $(TARGET_LDFLAGS) \
 		$(@D)/iris_demo.c -o $(@D)/iris_demo
 	$(TARGET_CC) $(TARGET_CFLAGS) $(TARGET_LDFLAGS) \
-		$(@D)/matmul_bench.c -o $(@D)/matmul_bench
+		$(@D)/accel.c $(@D)/matmul_bench.c -o $(@D)/matmul_bench
 	$(TARGET_CC) $(TARGET_CFLAGS) $(TARGET_LDFLAGS) \
-		$(@D)/digits_demo.c -o $(@D)/digits_demo
+		$(@D)/accel.c $(@D)/digits_demo.c -o $(@D)/digits_demo
 	$(TARGET_CC) $(TARGET_CFLAGS) $(TARGET_LDFLAGS) -DUSE_FPGA \
-		$(@D)/tiled_gemm.c $(@D)/tiled_gemm_bench.c -o $(@D)/tiled_gemm_bench
+		$(@D)/accel.c $(@D)/tiled_gemm.c $(@D)/tiled_gemm_bench.c -o $(@D)/tiled_gemm_bench
 endef
 
 define ML_DEMO_INSTALL_TARGET_CMDS

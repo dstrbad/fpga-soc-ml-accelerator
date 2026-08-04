@@ -8,23 +8,11 @@
 #include <time.h>
 #include <sys/mman.h>
 
-#define CSR_REGION_BASE 0xf0000000UL
-#define CSR_REGION_SIZE 0x10000
-#ifndef DMA_MATMUL_BASE
-#define DMA_MATMUL_BASE 0xf0000800UL
-#endif
+#include "accel.h"
 
-#define SCRATCH_BASE 0x41F00000UL
-#define SCRATCH_SIZE 0x10000
 #define OFF_A 0x0000
 #define OFF_B 0x4000
 #define OFF_C 0x8000
-
-static uint64_t now_ns(void)
-{
-    struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (uint64_t)ts.tv_sec * 1000000000ULL + ts.tv_nsec;
-}
 
 static void cpu_gemm(const int32_t *A, const int32_t *B, int32_t *C,
                      int M, int K, int N)
@@ -61,30 +49,23 @@ int main(void)
     };
     int nshapes = (int)(sizeof(shapes) / sizeof(shapes[0]));
 
-    int fd = open("/dev/mem", O_RDWR | O_SYNC);
-    if (fd < 0) { perror("open /dev/mem"); return 1; }
-    volatile uint32_t *csr = mmap(NULL, CSR_REGION_SIZE, PROT_READ | PROT_WRITE,
-                                  MAP_SHARED, fd, CSR_REGION_BASE);
-    if (csr == MAP_FAILED) { perror("mmap csr"); return 1; }
-    void *scr = mmap(NULL, SCRATCH_SIZE, PROT_READ | PROT_WRITE,
-                     MAP_SHARED, fd, SCRATCH_BASE);
-    if (scr == MAP_FAILED) { perror("mmap scratch"); return 1; }
+    if (accel_open() != 0) { perror("accel_open"); return 1; }
+    void *scr = accel_map_scratch();
+    if (!scr) { perror("mmap scratch"); return 1; }
 
     gemm_ctx_t ctx;
     memset(&ctx, 0, sizeof ctx);
     ctx.a_scratch = (int32_t *)((char *)scr + OFF_A);
     ctx.b_scratch = (int32_t *)((char *)scr + OFF_B);
     ctx.c_scratch = (int32_t *)((char *)scr + OFF_C);
-    ctx.a_phys = SCRATCH_BASE + OFF_A;
-    ctx.b_phys = SCRATCH_BASE + OFF_B;
-    ctx.c_phys = SCRATCH_BASE + OFF_C;
-    ctx.csr = csr;
-    ctx.mm_base = DMA_MATMUL_BASE;
+    ctx.a_phys = ACCEL_SCRATCH_BASE + OFF_A;
+    ctx.b_phys = ACCEL_SCRATCH_BASE + OFF_B;
+    ctx.c_phys = ACCEL_SCRATCH_BASE + OFF_C;
 
     printf("=== Generalized tiled GEMM (any size) vs CPU ===\n");
     printf("tile=%dx%d, dma_matmul @ 0x%08lx, scratch @ 0x%08lx\n\n",
            GEMM_TILE, GEMM_TILE, (unsigned long)DMA_MATMUL_BASE,
-           (unsigned long)SCRATCH_BASE);
+           (unsigned long)ACCEL_SCRATCH_BASE);
     printf("   M    K    N    CPU (us)    FPGA (us)   result   speedup\n");
     printf("  ---  ---  ---  ----------  -----------  -------  -------\n");
 

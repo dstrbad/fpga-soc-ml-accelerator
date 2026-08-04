@@ -7,33 +7,7 @@
 #include <time.h>
 #include <sys/mman.h>
 
-#define CSR_REGION_BASE  0xf0000000UL
-#define CSR_REGION_SIZE  0x10000
-
-#ifndef DMA_MATMUL_BASE
-#define DMA_MATMUL_BASE  0xf0000800UL
-#endif
-
-#define REG_A      0x00
-#define REG_B      0x04
-#define REG_C      0x08
-#define REG_M      0x0c
-#define REG_K      0x10
-#define REG_N      0x14
-#define REG_START  0x18
-#define REG_STATUS 0x1c
-
-static volatile uint32_t *csr;
-
-static inline void     mm_wr(uint32_t off, uint32_t v) { csr[(DMA_MATMUL_BASE - CSR_REGION_BASE + off) / 4] = v; }
-static inline uint32_t mm_rd(uint32_t off)             { return csr[(DMA_MATMUL_BASE - CSR_REGION_BASE + off) / 4]; }
-
-static uint64_t now_ns(void)
-{
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (uint64_t)ts.tv_sec * 1000000000ULL + ts.tv_nsec;
-}
+#include "accel.h"
 
 static uint64_t virt_to_phys(void *vaddr)
 {
@@ -67,29 +41,12 @@ static void cpu_matmul(const int32_t *A, const int32_t *B, int32_t *C, int N)
         }
 }
 
-static int fpga_matmul(uint64_t a_phys, uint64_t b_phys, uint64_t c_phys, int N)
-{
-    mm_wr(REG_A, (uint32_t)a_phys);
-    mm_wr(REG_B, (uint32_t)b_phys);
-    mm_wr(REG_C, (uint32_t)c_phys);
-    mm_wr(REG_M, N);
-    mm_wr(REG_K, N);
-    mm_wr(REG_N, N);
-    mm_wr(REG_START, 1);
-    for (long s = 0; s < 200000000; s++)
-        if (mm_rd(REG_STATUS) & 0x2) return 0;
-    return -1;
-}
-
 int main(void)
 {
     long page = sysconf(_SC_PAGESIZE);
     int sizes[] = {4, 8, 16, 32};
 
-    int fd = open("/dev/mem", O_RDWR | O_SYNC);
-    if (fd < 0) { perror("open /dev/mem"); return 1; }
-    csr = mmap(NULL, CSR_REGION_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, fd, CSR_REGION_BASE);
-    if (csr == MAP_FAILED) { perror("mmap csr"); return 1; }
+    if (accel_open() != 0) { perror("accel_open"); return 1; }
 
     int32_t *A = alloc_dma_buf(page), *B = alloc_dma_buf(page);
     int32_t *Cf = alloc_dma_buf(page), *Cc = malloc(page);
@@ -111,7 +68,7 @@ int main(void)
         uint64_t t0 = now_ns();
         cpu_matmul(A, B, Cc, N);
         uint64_t t1 = now_ns();
-        int rc = fpga_matmul(ap, bp, cp, N);
+        int rc = accel_gemm(ap, bp, cp, N, N, N);
         uint64_t t2 = now_ns();
 
         double cpu_us  = (t1 - t0) / 1000.0;
